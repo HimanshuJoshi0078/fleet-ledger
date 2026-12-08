@@ -29,6 +29,7 @@ export const App: React.FC = () => {
   // Modals
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState<boolean>(false);
   const [voucherModalDefaultType, setVoucherModalDefaultType] = useState<VoucherType>('FREIGHT_BILL');
+  const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState<boolean>(false);
   const [isAddTruckOpen, setIsAddTruckOpen] = useState<boolean>(false);
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
         e.preventDefault();
+        setEditingEntry(null);
         setIsVoucherModalOpen(prev => !prev);
       }
     };
@@ -49,17 +51,20 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Save new journal entry
-  const handleSaveEntry = (newEntry: JournalEntry) => {
+  // Save new or updated journal entry
+  const handleSaveEntry = (savedEntry: JournalEntry) => {
     setState(prev => {
-      const updatedEntries = [newEntry, ...prev.journalEntries];
+      const exists = prev.journalEntries.some(e => e.id === savedEntry.id);
+      const updatedEntries = exists
+        ? prev.journalEntries.map(e => (e.id === savedEntry.id ? savedEntry : e))
+        : [savedEntry, ...prev.journalEntries];
 
       // Update vehicle odometer if provided
       let updatedVehicles = prev.vehicles;
-      if (newEntry.metadata?.odometer && newEntry.vehiclePlate) {
+      if (savedEntry.metadata?.odometer && savedEntry.vehiclePlate) {
         updatedVehicles = prev.vehicles.map(v => {
-          if (v.plateNumber === newEntry.vehiclePlate && newEntry.metadata!.odometer! > v.currentOdometerKm) {
-            return { ...v, currentOdometerKm: newEntry.metadata!.odometer! };
+          if (v.plateNumber === savedEntry.vehiclePlate && savedEntry.metadata!.odometer! > v.currentOdometerKm) {
+            return { ...v, currentOdometerKm: savedEntry.metadata!.odometer! };
           }
           return v;
         });
@@ -73,6 +78,13 @@ export const App: React.FC = () => {
       persistState(nextState);
       return nextState;
     });
+  };
+
+  // Open QuickVoucherModal in edit mode for an existing voucher
+  const handleEditEntry = (entry: JournalEntry) => {
+    setEditingEntry(entry);
+    setVoucherModalDefaultType(entry.voucherType);
+    setIsVoucherModalOpen(true);
   };
 
   // Delete journal entry
@@ -377,6 +389,13 @@ export const App: React.FC = () => {
 
   // Trigger modal with prefilled voucher type
   const handleTriggerVoucherWithType = (type: VoucherType, _id?: string) => {
+    setEditingEntry(null);
+    setVoucherModalDefaultType(type);
+    setIsVoucherModalOpen(true);
+  };
+
+  const openNewVoucherModal = (type: VoucherType) => {
+    setEditingEntry(null);
     setVoucherModalDefaultType(type);
     setIsVoucherModalOpen(true);
   };
@@ -389,10 +408,7 @@ export const App: React.FC = () => {
       {/* Top ERP Header */}
       <Header
         state={state}
-        onOpenQuickVoucher={() => {
-          setVoucherModalDefaultType('FREIGHT_BILL');
-          setIsVoucherModalOpen(true);
-        }}
+        onOpenQuickVoucher={() => openNewVoucherModal('FREIGHT_BILL')}
         onOpenPrintReport={() => setIsPrintModalOpen(true)}
         onOpenBackupModal={() => setIsBackupModalOpen(true)}
         onToggleMobileNav={() => setIsMobileNavOpen(prev => !prev)}
@@ -416,10 +432,7 @@ export const App: React.FC = () => {
           {activeTab === 'dashboard' && (
             <DashboardView
               state={state}
-              onOpenQuickVoucher={() => {
-                setVoucherModalDefaultType('FREIGHT_BILL');
-                setIsVoucherModalOpen(true);
-              }}
+              onOpenQuickVoucher={() => openNewVoucherModal('FREIGHT_BILL')}
               onSelectTab={setActiveTab}
               onOpenAddTruck={() => setIsAddTruckOpen(true)}
               onOpenDailyEntry={() => setIsDailyEntryOpen(true)}
@@ -430,11 +443,9 @@ export const App: React.FC = () => {
           {activeTab === 'daybook' && (
             <DaybookView
               state={state}
-              onOpenQuickVoucher={() => {
-                setVoucherModalDefaultType('FREIGHT_BILL');
-                setIsVoucherModalOpen(true);
-              }}
+              onOpenQuickVoucher={() => openNewVoucherModal('FREIGHT_BILL')}
               onDeleteEntry={handleDeleteEntry}
+              onEditEntry={handleEditEntry}
               onOpenDailyEntry={() => setIsDailyEntryOpen(true)}
               onOpenBulkImport={() => setIsBulkImportOpen(true)}
             />
@@ -443,10 +454,8 @@ export const App: React.FC = () => {
           {activeTab === 'truck_ledger' && (
             <TruckLedgerView
               state={state}
-              onOpenQuickVoucher={() => {
-                setVoucherModalDefaultType('DIESEL_SLIP');
-                setIsVoucherModalOpen(true);
-              }}
+              onOpenQuickVoucher={() => openNewVoucherModal('DIESEL_SLIP')}
+              onEditEntry={handleEditEntry}
             />
           )}
 
@@ -525,9 +534,13 @@ export const App: React.FC = () => {
       <QuickVoucherModal
         state={state}
         isOpen={isVoucherModalOpen}
-        onClose={() => setIsVoucherModalOpen(false)}
+        onClose={() => {
+          setIsVoucherModalOpen(false);
+          setEditingEntry(null);
+        }}
         onSaveEntry={handleSaveEntry}
         defaultVoucherType={voucherModalDefaultType}
+        editingEntry={editingEntry}
       />
 
       <PrintReportModal

@@ -5,6 +5,7 @@ import {
   Search,
   Download,
   Trash2,
+  Pencil,
   ChevronDown,
   ChevronRight,
   Plus,
@@ -21,6 +22,7 @@ interface DaybookViewProps {
   state: AppState;
   onOpenQuickVoucher: () => void;
   onDeleteEntry: (id: string) => void;
+  onEditEntry?: (entry: JournalEntry) => void;
   onOpenBulkImport?: () => void;
   onOpenDailyEntry?: () => void;
 }
@@ -29,6 +31,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
   state,
   onOpenQuickVoucher,
   onDeleteEntry,
+  onEditEntry,
   onOpenBulkImport,
   onOpenDailyEntry,
 }) => {
@@ -307,7 +310,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                 <th className="py-2.5 px-3">Transaction Narration</th>
                 <th className="py-2.5 px-3 text-right">Debit (₹)</th>
                 <th className="py-2.5 px-3 text-right">Credit (₹)</th>
-                <th className="py-2.5 px-3 text-center w-12">Action</th>
+                <th className="py-2.5 px-3 text-center w-20">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -374,17 +377,30 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                           className="py-2.5 px-3 text-center"
                           onClick={e => e.stopPropagation()}
                         >
-                          <button
-                            onClick={() => {
-                              if (window.confirm(`Delete voucher ${entry.voucherNumber}? This will reverse all ledger postings.`)) {
-                                onDeleteEntry(entry.id);
-                              }
-                            }}
-                            className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-slate-100"
-                            title="Delete transaction"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex items-center justify-center gap-1">
+                            {onEditEntry && (
+                              <button
+                                type="button"
+                                onClick={() => onEditEntry(entry)}
+                                className="text-slate-500 hover:text-blue-600 p-1 rounded hover:bg-slate-100 transition-colors"
+                                title={`Edit voucher ${entry.voucherNumber}`}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Delete voucher ${entry.voucherNumber}? This will reverse all ledger postings.`)) {
+                                  onDeleteEntry(entry.id);
+                                }
+                              }}
+                              className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-slate-100 transition-colors"
+                              title="Delete transaction"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
 

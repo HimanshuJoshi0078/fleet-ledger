@@ -8,22 +8,27 @@ import {
   AlertCircle,
   FileCheck,
   CreditCard,
+  Wallet,
+  Pencil,
   User,
   ShieldAlert,
   ArrowRight
 } from 'lucide-react';
 import { AppState } from '../../services/storage';
-import { generateIncomeStatement, calculateFleetFuelMileage } from '../../services/accountingEngine';
+import { JournalEntry } from '../../types/accounting';
+import { generateIncomeStatement, generateBalanceSheet, calculateFleetFuelMileage } from '../../services/accountingEngine';
 import { formatINR, formatPercent, formatDate, formatMT, formatKm } from '../../services/formatters';
 
 interface TruckLedgerViewProps {
   state: AppState;
   onOpenQuickVoucher: () => void;
+  onEditEntry?: (entry: JournalEntry) => void;
 }
 
 export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
   state,
   onOpenQuickVoucher,
+  onEditEntry,
 }) => {
   const [selectedPlate, setSelectedPlate] = useState<string>(
     state.vehicles[0]?.plateNumber || 'TOTAL'
@@ -37,6 +42,14 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
     state.journalEntries,
     state.vehicles
   );
+
+  const balanceSheet = generateBalanceSheet(
+    state.accounts,
+    state.journalEntries,
+    state.vehicles
+  );
+  const fastagWalletBalance = balanceSheet.assets.currentAssets.fastagWallet;
+  const isFastagLow = fastagWalletBalance < (state.fastagWallet?.lowBalanceThreshold ?? 5000);
 
   const selectedVehicle = state.vehicles.find(v => v.plateNumber === effectivePlate);
   const selectedDriver = selectedVehicle
@@ -123,7 +136,7 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="px-2.5 py-1 bg-slate-100 rounded border border-slate-200 text-slate-700">
                 <span className="text-slate-500 mr-1">Driver:</span>
                 <span className="font-semibold text-slate-900">{selectedDriver?.fullName || 'Assigned'}</span>
@@ -131,6 +144,15 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
               <div className="px-2.5 py-1 bg-slate-100 rounded border border-slate-200 text-slate-700 font-mono">
                 <span className="text-slate-500 mr-1">Fastag:</span>
                 <span className="font-semibold text-slate-900">{selectedVehicle.fastagTagId.slice(-8)}</span>
+              </div>
+              <div className={`px-2.5 py-1 rounded border font-mono flex items-center gap-1.5 ${
+                isFastagLow
+                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }`}>
+                <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="text-slate-600 font-sans">Fastag Wallet Balance:</span>
+                <span className="font-bold">{formatINR(fastagWalletBalance)}</span>
               </div>
             </div>
           </div>
@@ -200,6 +222,23 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
                 Due: {selectedVehicle.emiDueDayOfMonth}th of month
               </span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fastag Pool Summary Banner when Consolidated Fleet is selected */}
+      {!selectedVehicle && (
+        <div className="bg-white rounded-lg border border-slate-300 shadow-sm p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-slate-700 font-medium">
+            <Wallet className="w-4 h-4 text-blue-600 flex-shrink-0" />
+            <span>Fastag Master Wallet Pool [1300] (Prepaid Toll Balance)</span>
+          </div>
+          <div className={`px-3 py-1 rounded border font-mono font-bold ${
+            isFastagLow
+              ? 'bg-amber-50 border-amber-300 text-amber-900'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}>
+            Available Fastag Wallet Balance: {formatINR(fastagWalletBalance)}
           </div>
         </div>
       )}
@@ -369,12 +408,13 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
                 <th className="py-2 px-3">Narration</th>
                 <th className="py-2 px-3 text-right">Debit / Cost (₹)</th>
                 <th className="py-2 px-3 text-right">Credit / Freight (₹)</th>
+                <th className="py-2 px-3 text-center w-16">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
               {vehicleEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-500 font-medium">
+                  <td colSpan={8} className="py-6 text-center text-slate-500 font-medium">
                     No transactions recorded for {selectedPlate}.
                   </td>
                 </tr>
@@ -412,6 +452,18 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
                       </td>
                       <td className="py-2 px-3 text-right font-semibold text-emerald-700 whitespace-nowrap">
                         {formatINR(totalCr)}
+                      </td>
+                      <td className="py-2 px-3 text-center whitespace-nowrap">
+                        {onEditEntry && (
+                          <button
+                            type="button"
+                            onClick={() => onEditEntry(entry)}
+                            className="text-slate-500 hover:text-blue-600 p-1 rounded hover:bg-slate-100 transition-colors inline-flex items-center justify-center"
+                            title={`Edit voucher ${entry.voucherNumber}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
