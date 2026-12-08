@@ -9,26 +9,22 @@ import {
   FileCheck,
   CreditCard,
   Wallet,
-  Pencil,
   User,
   ShieldAlert,
   ArrowRight
 } from 'lucide-react';
 import { AppState } from '../../services/storage';
-import { JournalEntry } from '../../types/accounting';
 import { generateIncomeStatement, generateBalanceSheet, calculateFleetFuelMileage } from '../../services/accountingEngine';
 import { formatINR, formatPercent, formatDate, formatMT, formatKm } from '../../services/formatters';
 
 interface TruckLedgerViewProps {
   state: AppState;
   onOpenQuickVoucher: () => void;
-  onEditEntry?: (entry: JournalEntry) => void;
 }
 
 export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
   state,
   onOpenQuickVoucher,
-  onEditEntry,
 }) => {
   const [selectedPlate, setSelectedPlate] = useState<string>(
     state.vehicles[0]?.plateNumber || 'TOTAL'
@@ -408,13 +404,12 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
                 <th className="py-2 px-3">Narration</th>
                 <th className="py-2 px-3 text-right">Debit / Cost (₹)</th>
                 <th className="py-2 px-3 text-right">Credit / Freight (₹)</th>
-                <th className="py-2 px-3 text-center w-16">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
               {vehicleEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-6 text-center text-slate-500 font-medium">
+                  <td colSpan={7} className="py-6 text-center text-slate-500 font-medium">
                     No transactions recorded for {selectedPlate}.
                   </td>
                 </tr>
@@ -452,18 +447,6 @@ export const TruckLedgerView: React.FC<TruckLedgerViewProps> = ({
                       </td>
                       <td className="py-2 px-3 text-right font-semibold text-emerald-700 whitespace-nowrap">
                         {formatINR(totalCr)}
-                      </td>
-                      <td className="py-2 px-3 text-center whitespace-nowrap">
-                        {onEditEntry && (
-                          <button
-                            type="button"
-                            onClick={() => onEditEntry(entry)}
-                            className="text-slate-500 hover:text-blue-600 p-1 rounded hover:bg-slate-100 transition-colors inline-flex items-center justify-center"
-                            title={`Edit voucher ${entry.voucherNumber}`}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </td>
                     </tr>
                   );

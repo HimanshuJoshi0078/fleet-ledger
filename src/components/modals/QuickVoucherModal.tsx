@@ -27,7 +27,6 @@ interface QuickVoucherModalProps {
   onClose: () => void;
   onSaveEntry: (entry: JournalEntry) => void;
   defaultVoucherType?: VoucherType;
-  editingEntry?: JournalEntry | null;
 }
 
 export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
@@ -36,7 +35,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
   onClose,
   onSaveEntry,
   defaultVoucherType = 'FREIGHT_BILL',
-  editingEntry = null,
 }) => {
   const [activeType, setActiveType] = useState<VoucherType>(defaultVoucherType);
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -52,7 +50,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
   const [unloadingPoint, setUnloadingPoint] = useState<string>('Ahmedabad Warehouse');
   const [cargoWeightMT, setCargoWeightMT] = useState<number>(35.0);
   const [freightRatePerMT, setFreightRatePerMT] = useState<number>(2400);
-  const [freightPaymentMode, setFreightPaymentMode] = useState<'CREDIT' | 'CASH' | 'BANK'>('CREDIT');
 
   // Diesel Fuel Slip
   const [pumpId, setPumpId] = useState<string>(state.pumps[0]?.id || '');
@@ -81,7 +78,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
   // Maintenance & Repairs
   const [repairAmount, setRepairAmount] = useState<number>(1800);
   const [repairType, setRepairType] = useState<string>('Tyre Vulcanizing & Greasing');
-  const [repairPaymentMode, setRepairPaymentMode] = useState<'CASH' | 'BANK' | 'CREDIT'>('CASH');
 
   // EMI
   const [emiPrincipal, setEmiPrincipal] = useState<number>(62300);
@@ -97,186 +93,17 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
   // Custom Multi-Row Journal
   const [customLines, setCustomLines] = useState<JournalLine[]>([
     { accountCode: '1100', accountName: 'Cash in Hand (Fleet Operational Cash)', debit: 5000, credit: 0, notes: '' },
-    { accountCode: '1200', accountName: 'Bank Fleet Current A/c', debit: 0, credit: 5000, notes: '' },
+    { accountCode: '1200', accountName: 'HDFC Fleet Current A/c (50200049281720)', debit: 0, credit: 5000, notes: '' },
   ]);
-  const [preservedMultiLineType, setPreservedMultiLineType] = useState<VoucherType | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string>('');
 
-  // Sync form fields whenever modal opens for New Voucher or Edit Voucher
   useEffect(() => {
-    if (!isOpen) return;
-    setErrorMessage('');
-
-    if (!editingEntry) {
+    if (isOpen) {
       setActiveType(defaultVoucherType);
-      setPreservedMultiLineType(null);
-      setDate(new Date().toISOString().split('T')[0]);
-      setVehiclePlate(state.vehicles[0]?.plateNumber || 'COMPANY');
-      setReferenceNumber('');
-      setNarration('');
-      setFreightPaymentMode('CREDIT');
-      setTollPaymentMode('FASTAG');
-      setFastagRechargeAmount(5000);
-      setFastagRechargePaymentMode('BANK');
-      setRepairPaymentMode('CASH');
-      if (state.clients[0]) setClientId(state.clients[0].id);
-      if (state.pumps[0]) setPumpId(state.pumps[0].id);
-      if (state.drivers[0]) setDriverId(state.drivers[0].id);
-      return;
+      setErrorMessage('');
     }
-
-    // Edit Mode: Pre-fill all fields safely from existing JournalEntry
-    setDate(editingEntry.date || new Date().toISOString().split('T')[0]);
-    setVehiclePlate(editingEntry.vehiclePlate || state.vehicles[0]?.plateNumber || 'COMPANY');
-    setReferenceNumber(editingEntry.referenceNumber || '');
-    setNarration(editingEntry.narration || '');
-
-    const isStandard3Line =
-      (editingEntry.voucherType === 'SALARY_PAYMENT' || editingEntry.voucherType === 'EMI_PAYMENT') &&
-      editingEntry.lines.length <= 3;
-    const isMultiLineComposite = editingEntry.lines.length > 2 && !isStandard3Line;
-
-    if (
-      editingEntry.voucherType === 'JOURNAL_ENTRY' ||
-      editingEntry.voucherType === 'SALARY_ACCRUAL' ||
-      isMultiLineComposite
-    ) {
-      setActiveType('JOURNAL_ENTRY');
-      setPreservedMultiLineType(editingEntry.voucherType);
-      setCustomLines(editingEntry.lines.map(l => ({ ...l })));
-      return;
-    }
-
-    setPreservedMultiLineType(null);
-    const drLine = editingEntry.lines.find(l => (l.debit || 0) > 0);
-    const crLine = editingEntry.lines.find(l => (l.credit || 0) > 0);
-
-    switch (editingEntry.voucherType) {
-      case 'FREIGHT_BILL': {
-        setActiveType('FREIGHT_BILL');
-        setClientId(editingEntry.clientId || state.clients[0]?.id || '');
-        setBiltyNumber(editingEntry.metadata?.biltyNumber || editingEntry.referenceNumber || '');
-        setLoadingPoint(editingEntry.metadata?.loadingPoint || 'Kotputli Cement Hub');
-        setUnloadingPoint(editingEntry.metadata?.unloadingPoint || 'Ahmedabad Warehouse');
-        if (editingEntry.metadata?.cargoWeightMT && editingEntry.metadata?.freightRatePerMT) {
-          setCargoWeightMT(editingEntry.metadata.cargoWeightMT);
-          setFreightRatePerMT(editingEntry.metadata.freightRatePerMT);
-        } else {
-          setCargoWeightMT(1);
-          setFreightRatePerMT(drLine?.debit || crLine?.credit || 0);
-        }
-        setFreightPaymentMode(
-          drLine?.accountCode === '1100' ? 'CASH' : drLine?.accountCode === '1200' ? 'BANK' : 'CREDIT'
-        );
-        break;
-      }
-      case 'DIESEL_SLIP': {
-        setActiveType('DIESEL_SLIP');
-        setPumpId(editingEntry.pumpId || state.pumps[0]?.id || '');
-        const totalCost = drLine?.debit || 0;
-        const liters = editingEntry.metadata?.liters || 0;
-        const rate = editingEntry.metadata?.fuelRate || 0;
-        if (liters > 0 && rate > 0) {
-          setFuelLiters(liters);
-          setFuelRate(rate);
-        } else if (liters > 0 && totalCost > 0) {
-          setFuelLiters(liters);
-          setFuelRate(Math.round((totalCost / liters) * 100) / 100);
-        } else {
-          setFuelLiters(1);
-          setFuelRate(totalCost);
-        }
-        setOdometer(editingEntry.metadata?.odometer || 0);
-        setFuelSlipNo(editingEntry.referenceNumber || '');
-        setFuelPaymentMode(
-          crLine?.accountCode === '1100' ? 'CASH' : crLine?.accountCode === '1200' ? 'BANK' : 'CREDIT'
-        );
-        break;
-      }
-      case 'FASTAG_TOLL': {
-        const isLegacyRecharge =
-          !editingEntry.lines.some(l => l.accountCode.startsWith('52') && l.debit > 0) &&
-          editingEntry.lines.some(l => l.accountCode === '1300' && l.debit > 0);
-        if (isLegacyRecharge) {
-          setActiveType('FASTAG_RECHARGE');
-          setFastagRechargeAmount(drLine?.debit || 0);
-          setFastagRechargePaymentMode(crLine?.accountCode === '1100' ? 'CASH' : 'BANK');
-        } else {
-          setActiveType('FASTAG_TOLL');
-          setTollAmount(drLine?.debit || 0);
-          setTollPlazaName(editingEntry.metadata?.tollPlazaName || '');
-          setTollPaymentMode(
-            crLine?.accountCode === '1100' ? 'CASH' : crLine?.accountCode === '1200' ? 'BANK' : 'FASTAG'
-          );
-        }
-        break;
-      }
-      case 'FASTAG_RECHARGE': {
-        setActiveType('FASTAG_RECHARGE');
-        setFastagRechargeAmount(drLine?.debit || 0);
-        setFastagRechargePaymentMode(crLine?.accountCode === '1100' ? 'CASH' : 'BANK');
-        break;
-      }
-      case 'DRIVER_BHATTA': {
-        setActiveType('DRIVER_BHATTA');
-        setDriverId(editingEntry.driverId || state.drivers[0]?.id || '');
-        setBhattaAmount(drLine?.debit || 0);
-        setBhattaPaymentMode(crLine?.accountCode === '1200' ? 'BANK' : 'CASH');
-        break;
-      }
-      case 'DRIVER_ADVANCE': {
-        setActiveType('DRIVER_ADVANCE');
-        setDriverId(editingEntry.driverId || state.drivers[0]?.id || '');
-        setDriverAdvanceAmount(drLine?.debit || 0);
-        setAdvanceReason(drLine?.notes || '');
-        break;
-      }
-      case 'SALARY_PAYMENT': {
-        setActiveType('SALARY_PAYMENT');
-        setDriverId(editingEntry.driverId || state.drivers[0]?.id || '');
-        const advCrLine = editingEntry.lines.find(l => l.accountCode.startsWith('15') && l.credit > 0);
-        setSalaryGrossAmount(drLine?.debit || 0);
-        setSalaryAdvanceDeduction(advCrLine?.credit ?? editingEntry.metadata?.driverAdvanceDeducted ?? 0);
-        break;
-      }
-      case 'MAINTENANCE_REPAIR': {
-        setActiveType('MAINTENANCE_REPAIR');
-        setRepairAmount(drLine?.debit || 0);
-        setRepairType(drLine?.notes || '');
-        setRepairPaymentMode(
-          crLine?.accountCode === '1200' ? 'BANK' : crLine?.accountCode === '2400' ? 'CREDIT' : 'CASH'
-        );
-        break;
-      }
-      case 'EMI_PAYMENT': {
-        setActiveType('EMI_PAYMENT');
-        const loanLine = editingEntry.lines.find(l => l.accountCode.startsWith('21') && l.debit > 0);
-        const intLine = editingEntry.lines.find(l => l.accountCode.startsWith('62') && l.debit > 0);
-        setEmiPrincipal(loanLine?.debit ?? editingEntry.metadata?.loanPrincipalAmount ?? 0);
-        setEmiInterest(intLine?.debit ?? editingEntry.metadata?.loanInterestAmount ?? 0);
-        break;
-      }
-      case 'CLIENT_RECEIPT': {
-        setActiveType('CLIENT_RECEIPT');
-        setClientId(editingEntry.clientId || state.clients[0]?.id || '');
-        setClientReceiptAmount(crLine?.credit || drLine?.debit || 0);
-        setReceiptPaymentMode(drLine?.accountCode === '1100' ? 'CASH' : 'BANK');
-        break;
-      }
-      case 'PUMP_SETTLEMENT': {
-        setActiveType('PUMP_SETTLEMENT');
-        setPumpId(editingEntry.pumpId || state.pumps[0]?.id || '');
-        setPumpSettlementAmount(drLine?.debit || 0);
-        break;
-      }
-      default: {
-        setActiveType('JOURNAL_ENTRY');
-        setPreservedMultiLineType(editingEntry.voucherType);
-        setCustomLines(editingEntry.lines.map(l => ({ ...l })));
-      }
-    }
-  }, [isOpen, editingEntry, defaultVoucherType]);
+  }, [isOpen, defaultVoucherType]);
 
   if (!isOpen) return null;
 
@@ -306,26 +133,16 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
         return;
       }
       const client = state.clients.find(c => c.id === clientId);
-      const resolvedClientName = client?.name || client?.clientName || editingEntry?.metadata?.clientName || 'Client';
       const revenueCode = `41${suffix}`;
       const revenueAcc = state.accounts.find(a => a.code === revenueCode);
-      const drAccountCode = freightPaymentMode === 'CASH' ? '1100' : freightPaymentMode === 'BANK' ? '1200' : '1400';
-      const drAccountName =
-        freightPaymentMode === 'CASH'
-          ? 'Cash in Hand (Fleet Operational Cash)'
-          : freightPaymentMode === 'BANK'
-          ? 'Bank Fleet Current A/c'
-          : 'Accounts Receivable (Client Freight Dues)';
 
       lines = [
         {
-          accountCode: drAccountCode,
-          accountName: drAccountName,
+          accountCode: '1400',
+          accountName: 'Accounts Receivable (Client Freight Dues)',
           debit: totalFreight,
           credit: 0,
-          notes: freightPaymentMode === 'CREDIT'
-            ? `Bilty freight due from ${resolvedClientName}`
-            : `Freight collected via ${freightPaymentMode} from ${resolvedClientName}`,
+          notes: `Bilty freight due from ${client?.clientName || 'Client'}`,
         },
         {
           accountCode: revenueCode,
@@ -338,15 +155,14 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
 
       autoRef = autoRef || biltyNumber;
       if (!autoNarration) {
-        autoNarration = `Freight billed to ${resolvedClientName} for ${cargoWeightMT} MT @ ${freightRatePerMT}/MT on LR #${biltyNumber} (${loadingPoint} to ${unloadingPoint})`;
+        autoNarration = `Freight billed to ${client?.clientName || 'Client'} for ${cargoWeightMT} MT @ ${freightRatePerMT}/MT on LR #${biltyNumber} (${loadingPoint} to ${unloadingPoint})`;
       }
       meta = {
-        biltyNumber: biltyNumber || undefined,
+        biltyNumber,
         loadingPoint,
         unloadingPoint,
         cargoWeightMT,
         freightRatePerMT,
-        clientName: resolvedClientName !== 'Client' ? resolvedClientName : undefined,
       };
     } else if (activeType === 'DIESEL_SLIP') {
       const totalCost = Math.round(fuelLiters * fuelRate * 100) / 100;
@@ -356,29 +172,22 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
       }
       const fuelExpCode = `51${suffix}`;
       const fuelExpAcc = state.accounts.find(a => a.code === fuelExpCode);
-      const pumpIndex = state.pumps.findIndex(p => p.id === pumpId);
-      const pump = pumpIndex >= 0 ? state.pumps[pumpIndex] : undefined;
+      const pump = state.pumps.find(p => p.id === pumpId);
 
       let creditAccountCode = '2201';
-      let creditAccountName = pump ? `Fuel Credit Payable: ${pump.pumpName}` : 'Fuel Credit Payable (Petrol Pump)';
+      let creditAccountName = 'Fuel Credit Payable: Shri Ram Petroleum IOCL';
 
       if (fuelPaymentMode === 'CREDIT') {
-        if (pumpIndex >= 0) {
-          creditAccountCode = `22${String(pumpIndex + 1).padStart(2, '0')}`;
-          creditAccountName = `Fuel Credit Payable: ${pump!.pumpName}`;
-        } else {
-          const existingCreditLine = editingEntry?.lines.find(l => l.credit > 0 && l.accountCode.startsWith('22'));
-          if (existingCreditLine) {
-            creditAccountCode = existingCreditLine.accountCode;
-            creditAccountName = existingCreditLine.accountName;
-          }
+        if (pumpId === 'PUMP-02') {
+          creditAccountCode = '2202';
+          creditAccountName = 'Fuel Credit Payable: Karni Kripa Fuel Point BPCL';
         }
       } else if (fuelPaymentMode === 'CASH') {
         creditAccountCode = '1100';
         creditAccountName = 'Cash in Hand (Fleet Operational Cash)';
       } else {
         creditAccountCode = '1200';
-        creditAccountName = 'Bank Fleet Current A/c';
+        creditAccountName = 'HDFC Fleet Current A/c (50200049281720)';
       }
 
       lines = [
@@ -387,7 +196,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           accountName: fuelExpAcc?.name || `Diesel Fuel Expense: ${vehiclePlate}`,
           debit: totalCost,
           credit: 0,
-          notes: `${fuelLiters} Ltr @ Rs ${fuelRate}/Ltr${pump ? ` at ${pump.pumpName}` : ''}`,
+          notes: `${fuelLiters} Ltr @ Rs ${fuelRate}/Ltr at ${pump?.pumpName}`,
         },
         {
           accountCode: creditAccountCode,
@@ -405,7 +214,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
       meta = {
         liters: fuelLiters,
         fuelRate,
-        odometer: odometer > 0 ? odometer : undefined,
+        odometer,
       };
     } else if (activeType === 'FASTAG_TOLL') {
       if (tollAmount <= 0) {
@@ -429,7 +238,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           accountName: tollExpAcc?.name || `Toll & Fastag Expense: ${vehiclePlate}`,
           debit: tollAmount,
           credit: 0,
-          notes: tollPlazaName ? `Fastag plaza deduction at ${tollPlazaName}` : 'Highway toll deduction',
+          notes: `Fastag plaza deduction at ${tollPlazaName}`,
         },
         {
           accountCode: crCode,
@@ -438,15 +247,15 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           credit: tollAmount,
           notes:
             tollPaymentMode === 'FASTAG'
-              ? 'Auto-debit from Fastag wallet'
-              : `Toll paid via ${tollPaymentMode}`,
+              ? 'Auto-debit from central Fastag pool wallet'
+              : `Paid via ${tollPaymentMode}`,
         },
       ];
 
       if (!autoNarration) {
-        autoNarration = `Fastag toll deduction for ${vehiclePlate}${tollPlazaName ? ` at ${tollPlazaName}` : ''} [${tollPaymentMode}]`;
+        autoNarration = `Fastag toll auto-debit for ${vehiclePlate} at ${tollPlazaName} [${tollPaymentMode}]`;
       }
-      meta = { tollPlazaName: tollPlazaName || undefined };
+      meta = { tollPlazaName };
     } else if (activeType === 'FASTAG_RECHARGE') {
       if (fastagRechargeAmount <= 0) {
         setErrorMessage('Fastag recharge amount must be greater than zero.');
@@ -467,14 +276,14 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           accountName: fastagAcc?.name || 'Fastag Master Wallet (NHAI Fleet Pool)',
           debit: fastagRechargeAmount,
           credit: 0,
-          notes: `Fastag wallet recharge for ${vehiclePlate}${autoRef ? ` (Ref: ${autoRef})` : ''}`,
+          notes: `Fastag wallet recharge (${vehiclePlate})${autoRef ? ` Ref: ${autoRef}` : ''}`,
         },
         {
           accountCode: crCode,
           accountName: crName,
           debit: 0,
           credit: fastagRechargeAmount,
-          notes: `Recharged from ${fastagRechargePaymentMode === 'CASH' ? 'Cash in Hand' : 'Bank Account'}${autoRef ? ` [${autoRef}]` : ''}`,
+          notes: `Paid from ${fastagRechargePaymentMode === 'CASH' ? 'Cash' : 'Bank'}${autoRef ? ` (${autoRef})` : ''}`,
         },
       ];
 
@@ -592,13 +401,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
       }
       const repExpCode = `54${suffix}`;
       const repExpAcc = state.accounts.find(a => a.code === repExpCode);
-      const crCode = repairPaymentMode === 'BANK' ? '1200' : repairPaymentMode === 'CREDIT' ? '2400' : '1100';
-      const crName =
-        repairPaymentMode === 'BANK'
-          ? 'Bank Fleet Current A/c'
-          : repairPaymentMode === 'CREDIT'
-          ? 'Trade & Workshop Payables (Garages / Spare Vendors)'
-          : 'Cash in Hand (Fleet Operational Cash)';
 
       lines = [
         {
@@ -609,11 +411,11 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           notes: repairType,
         },
         {
-          accountCode: crCode,
-          accountName: crName,
+          accountCode: '1100',
+          accountName: 'Cash in Hand (Fleet Operational Cash)',
           debit: 0,
           credit: repairAmount,
-          notes: `Paid via ${repairPaymentMode}`,
+          notes: 'Reimbursed in cash to driver/mechanic',
         },
       ];
 
@@ -694,9 +496,8 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
         setErrorMessage('Settlement amount must be greater than zero.');
         return;
       }
-      const pumpIndex = state.pumps.findIndex(p => p.id === pumpId);
-      const pump = pumpIndex >= 0 ? state.pumps[pumpIndex] : undefined;
-      const creditPayableCode = pumpIndex >= 0 ? `22${String(pumpIndex + 1).padStart(2, '0')}` : (pumpId === 'PUMP-02' ? '2202' : '2201');
+      const pump = state.pumps.find(p => p.id === pumpId);
+      const creditPayableCode = pumpId === 'PUMP-01' ? '2201' : '2202';
 
       lines = [
         {
@@ -749,44 +550,22 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
       return;
     }
 
-    const newVoucherNumber = editingEntry
-      ? editingEntry.voucherNumber
-      : generateNextVoucherNumber('VR', state.journalEntries.length + 1);
-
-    const resolvedVoucherType =
-      activeType === 'JOURNAL_ENTRY' && preservedMultiLineType ? preservedMultiLineType : activeType;
-
-    const mergedMetadata = {
-      ...(editingEntry?.metadata || {}),
-      ...meta,
-    };
+    const newVoucherNumber = generateNextVoucherNumber('VR', state.journalEntries.length);
 
     const newEntry: JournalEntry = {
-      id: editingEntry ? editingEntry.id : `VR-${Date.now()}`,
+      id: `VR-${Date.now()}`,
       voucherNumber: newVoucherNumber,
       date,
-      voucherType: resolvedVoucherType,
-      vehiclePlate:
-        activeType === 'CLIENT_RECEIPT' || activeType === 'PUMP_SETTLEMENT'
-          ? 'COMPANY'
-          : vehiclePlate || 'COMPANY',
-      driverId:
-        activeType === 'DRIVER_BHATTA' || activeType === 'DRIVER_ADVANCE' || activeType === 'SALARY_PAYMENT'
-          ? driverId
-          : editingEntry?.driverId,
-      clientId:
-        activeType === 'FREIGHT_BILL' || activeType === 'CLIENT_RECEIPT'
-          ? clientId || undefined
-          : editingEntry?.clientId,
-      pumpId:
-        activeType === 'DIESEL_SLIP' || activeType === 'PUMP_SETTLEMENT'
-          ? pumpId || undefined
-          : editingEntry?.pumpId,
+      voucherType: activeType,
+      vehiclePlate: (activeType === 'CLIENT_RECEIPT' || activeType === 'PUMP_SETTLEMENT') ? 'COMPANY' : vehiclePlate,
+      driverId: (activeType === 'DRIVER_BHATTA' || activeType === 'DRIVER_ADVANCE' || activeType === 'SALARY_PAYMENT') ? driverId : undefined,
+      clientId: (activeType === 'FREIGHT_BILL' || activeType === 'CLIENT_RECEIPT') ? clientId : undefined,
+      pumpId: (activeType === 'DIESEL_SLIP' || activeType === 'PUMP_SETTLEMENT') ? pumpId : undefined,
       referenceNumber: autoRef || undefined,
       narration: autoNarration,
       lines,
-      metadata: Object.keys(mergedMetadata).length > 0 ? mergedMetadata : undefined,
-      createdAt: editingEntry ? editingEntry.createdAt : new Date().toISOString(),
+      metadata: Object.keys(meta).length > 0 ? meta : undefined,
+      createdAt: new Date().toISOString(),
     };
 
     onSaveEntry(newEntry);
@@ -808,20 +587,15 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
     { id: 'JOURNAL_ENTRY', label: 'Tally Journal (Dr/Cr)', icon: FileText },
   ];
 
-  const selectedTruckIdx = state.vehicles.findIndex(v => v.plateNumber === vehiclePlate);
-  const previewTruckSuffix = String((selectedTruckIdx >= 0 ? selectedTruckIdx : 0) + 1).padStart(2, '0');
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[92vh] flex flex-col text-slate-900 my-auto">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-3.5 bg-slate-900 text-white rounded-t-lg border-b border-slate-800">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-base tracking-tight">
-              {editingEntry ? `EDIT VOUCHER: ${editingEntry.voucherNumber}` : 'DOUBLE-ENTRY VOUCHER ENTRY'}
-            </span>
+            <span className="font-bold text-base tracking-tight">DOUBLE-ENTRY VOUCHER ENTRY</span>
             <span className="text-xs font-mono bg-blue-600 px-2 py-0.5 rounded text-white font-medium">
-              {editingEntry ? 'Edit Mode' : 'Tally-Standard'}
+              Tally-Standard
             </span>
           </div>
           <button
@@ -842,7 +616,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                 key={item.id}
                 onClick={() => {
                   setActiveType(item.id);
-                  setPreservedMultiLineType(null);
                   setErrorMessage('');
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] text-xs font-medium rounded transition-colors whitespace-nowrap ${
@@ -924,7 +697,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-medium mb-1">Client / Consignor</label>
                   <select
@@ -932,15 +705,11 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                     onChange={e => setClientId(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
                   >
-                    {state.clients.length === 0 ? (
-                      <option value="">-- General / Direct Client --</option>
-                    ) : (
-                      state.clients.map(c => (
-                        <option key={c.id} value={c.id}>
-                          {c.name || c.clientName} {c.city ? `(${c.city})` : ''}
-                        </option>
-                      ))
-                    )}
+                    {state.clients.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.clientName} ({c.city})
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -952,19 +721,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                     onChange={e => setBiltyNumber(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Billing / Collection Mode</label>
-                  <select
-                    value={freightPaymentMode}
-                    onChange={e => setFreightPaymentMode(e.target.value as any)}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                  >
-                    <option value="CREDIT">Credit Bilty (Receivable [1400])</option>
-                    <option value="BANK">Bank Transfer [1200]</option>
-                    <option value="CASH">Cash Received [1100]</option>
-                  </select>
                 </div>
               </div>
 
@@ -1017,13 +773,11 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   Automated Double-Entry Posting Preview:
                 </div>
                 <div className="flex justify-between text-slate-800">
-                  <span>
-                    Dr {freightPaymentMode === 'CASH' ? 'Cash in Hand [1100]' : freightPaymentMode === 'BANK' ? 'Bank Fleet Current A/c [1200]' : 'Accounts Receivable (Client Freight Dues) [1400]'}:
-                  </span>
+                  <span>Dr Accounts Receivable (Client Freight Dues) [1400]:</span>
                   <span className="font-bold text-blue-700">{formatINR(cargoWeightMT * freightRatePerMT)}</span>
                 </div>
                 <div className="flex justify-between text-slate-800">
-                  <span className="pl-4">Cr Freight Revenue ({vehiclePlate}) [41{previewTruckSuffix}]:</span>
+                  <span className="pl-4">Cr Freight Revenue ({vehiclePlate}) [{state.vehicles[0]?.plateNumber === vehiclePlate ? '4101' : '4102'}]:</span>
                   <span className="font-bold text-emerald-700">{formatINR(cargoWeightMT * freightRatePerMT)}</span>
                 </div>
               </div>
@@ -1119,12 +873,12 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   Posting Preview:
                 </div>
                 <div className="flex justify-between text-slate-800">
-                  <span>Dr Diesel Fuel Expense ({vehiclePlate}) [51{previewTruckSuffix}]:</span>
+                  <span>Dr Diesel Fuel Expense ({vehiclePlate}) [{state.vehicles[0]?.plateNumber === vehiclePlate ? '5101' : '5102'}]:</span>
                   <span className="font-bold text-rose-700">{formatINR(fuelLiters * fuelRate)}</span>
                 </div>
                 <div className="flex justify-between text-slate-800">
                   <span className="pl-4">
-                    Cr {fuelPaymentMode === 'CREDIT' ? 'Fuel Credit Payable (Petrol Pump)' : fuelPaymentMode === 'CASH' ? 'Cash in Hand [1100]' : 'Bank Fleet Current A/c [1200]'}:
+                    Cr {fuelPaymentMode === 'CREDIT' ? 'Fuel Credit Payable (Petrol Pump)' : fuelPaymentMode === 'CASH' ? 'Cash in Hand [1100]' : 'HDFC Bank [1200]'}:
                   </span>
                   <span className="font-bold text-slate-700">{formatINR(fuelLiters * fuelRate)}</span>
                 </div>
@@ -1132,7 +886,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
             </div>
           )}
 
-          {/* 3. FASTAG & TOLL (EXPENSE DEDUCTION) */}
+          {/* 3. FASTAG & TOLL */}
           {activeType === 'FASTAG_TOLL' && (
             <div className="space-y-3 bg-slate-50 p-3.5 rounded border border-slate-200 text-xs">
               <div className="font-semibold text-slate-900 flex flex-wrap items-center justify-between gap-2">
@@ -1147,7 +901,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   <label className="block text-slate-700 font-medium mb-1">Toll Deduction Amount (₹)</label>
                   <input
                     type="number"
-                    step="1"
                     value={tollAmount}
                     onChange={e => setTollAmount(parseFloat(e.target.value) || 0)}
                     className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono font-bold"
@@ -1177,26 +930,10 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   />
                 </div>
               </div>
-
-              <div className="bg-white p-2.5 rounded border border-slate-300 text-[11px] font-mono space-y-1">
-                <div className="text-slate-500 font-sans font-semibold text-[10px] uppercase">
-                  Automated Double-Entry Posting Preview:
-                </div>
-                <div className="flex justify-between text-slate-800">
-                  <span>Dr Toll &amp; Fastag Expense ({vehiclePlate}) [52{previewTruckSuffix}]:</span>
-                  <span className="font-bold text-rose-700">{formatINR(tollAmount)}</span>
-                </div>
-                <div className="flex justify-between text-slate-800">
-                  <span className="pl-4">
-                    Cr {tollPaymentMode === 'CASH' ? 'Cash in Hand [1100]' : tollPaymentMode === 'BANK' ? 'Bank Fleet Current A/c [1200]' : 'Fastag Master Wallet (NHAI Fleet Pool) [1300]'}:
-                  </span>
-                  <span className="font-bold text-emerald-700">{formatINR(tollAmount)}</span>
-                </div>
-              </div>
             </div>
           )}
 
-          {/* 3B. FASTAG WALLET RECHARGE (ASSET TRANSFER) */}
+          {/* 3B. FASTAG WALLET RECHARGE */}
           {activeType === 'FASTAG_RECHARGE' && (
             <div className="space-y-3 bg-blue-50/50 p-3.5 rounded border border-blue-200 text-xs">
               <div className="font-semibold text-blue-900 flex flex-wrap items-center justify-between gap-2">
@@ -1211,7 +948,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   <label className="block text-slate-700 font-medium mb-1">Recharge Amount (₹)</label>
                   <input
                     type="number"
-                    step="1"
                     min="1"
                     value={fastagRechargeAmount}
                     onChange={e => setFastagRechargeAmount(parseFloat(e.target.value) || 0)}
@@ -1234,7 +970,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
 
               <div className="bg-white p-2.5 rounded border border-slate-300 text-[11px] font-mono space-y-1">
                 <div className="text-slate-500 font-sans font-semibold text-[10px] uppercase">
-                  Automated Double-Entry Posting Preview (Asset Transfer - No Expense Inflated):
+                  Automated Double-Entry Posting Preview (Asset Transfer):
                 </div>
                 <div className="flex justify-between text-slate-800">
                   <span>Dr Fastag Master Wallet (NHAI Fleet Pool) [1300]:</span>
@@ -1408,7 +1144,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                 EN-ROUTE TYRE, PUNCTURE &amp; WORKSHOP REPAIR EXPENSE
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-medium mb-1">Expense Description</label>
                   <input
@@ -1421,26 +1157,13 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">Repair Amount (₹)</label>
+                  <label className="block text-slate-700 font-medium mb-1">Amount Paid in Cash (₹)</label>
                   <input
                     type="number"
                     value={repairAmount}
                     onChange={e => setRepairAmount(parseFloat(e.target.value) || 0)}
                     className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono font-bold"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Paid Mode</label>
-                  <select
-                    value={repairPaymentMode}
-                    onChange={e => setRepairPaymentMode(e.target.value as any)}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                  >
-                    <option value="CASH">Cash in Hand [1100]</option>
-                    <option value="BANK">Bank Fleet Current A/c [1200]</option>
-                    <option value="CREDIT">Workshop Credit Payable [2400]</option>
-                  </select>
                 </div>
               </div>
             </div>
@@ -1499,7 +1222,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                   >
                     {state.clients.map(c => (
                       <option key={c.id} value={c.id}>
-                        {c.name || c.clientName} (Dues: {formatINR(c.currentReceivableBalance || c.openingBalance || 0)})
+                        {c.clientName} (Dues: {formatINR(c.currentReceivableBalance)})
                       </option>
                     ))}
                   </select>
@@ -1569,14 +1292,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
           {/* 11. GENERAL TALLY JOURNAL (MULTI-ROW) */}
           {activeType === 'JOURNAL_ENTRY' && (
             <div className="space-y-3 bg-slate-50 p-3.5 rounded border border-slate-200 text-xs">
-              {preservedMultiLineType && (
-                <div className="bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 rounded text-[11px] flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                  <span>
-                    Multi-line ledger edit mode ({preservedMultiLineType}): all original Dr/Cr journal lines are preserved for safe editing.
-                  </span>
-                </div>
-              )}
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-900">
                   MANUAL DOUBLE-ENTRY JOURNAL LINES
@@ -1616,11 +1331,6 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
                           [{a.code}] {a.name}
                         </option>
                       ))}
-                      {!state.accounts.some(a => a.code === line.accountCode) && line.accountCode && (
-                        <option value={line.accountCode}>
-                          [{line.accountCode}] {line.accountName}
-                        </option>
-                      )}
                     </select>
 
                     <div className="w-1/4">
@@ -1708,7 +1418,7 @@ export const QuickVoucherModal: React.FC<QuickVoucherModalProps> = ({
               onClick={handleSave}
               className="w-full sm:w-auto px-5 py-2 min-h-[42px] text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded border border-blue-500 shadow-sm flex items-center justify-center transition-colors whitespace-nowrap"
             >
-              {editingEntry ? 'Update Voucher' : 'Post Voucher'}
+              Post Voucher
             </button>
           </div>
         </div>
